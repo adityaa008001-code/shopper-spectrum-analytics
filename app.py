@@ -21,36 +21,45 @@ BASE_URL = f"https://github.com/{GITHUB_USERNAME}/{REPO_NAME}/releases/download/
 
 @st.cache_data
 def load_data():
-    files = ['rfm_data.pkl', 'item_similarity.pkl', 'cleaned_sales_data.pkl', 
-             'monthly_sales_data.pkl', 'product_prices_data.pkl']
+    # Make sure ALL 7 files are in this list so the cloud downloads them!
+    files = [
+        'rfm_data.pkl', 
+        'item_similarity.pkl', 
+        'cleaned_sales_data.pkl', 
+        'monthly_sales_data.pkl', 
+        'product_prices_data.pkl',
+        'scaler.pkl',
+        'kmeans_model.pkl'
+    ]
     
-    loaded_dfs = {}
-    
-    # Context setup to bypass annoying SSL security blocks on some local machines
+    loaded_artifacts = {}
     ssl_context = ssl._create_unverified_context()
     
     for file in files:
         if os.path.exists(file):
-            # If running locally on your PC, read file instantly from folder
-            loaded_dfs[file] = pd.read_pickle(file)
+            # Local setup loading
+            if file.endswith('.pkl') and file not in ['scaler.pkl', 'kmeans_model.pkl']:
+                loaded_artifacts[file] = pd.read_pickle(file)
+            else:
+                with open(file, 'rb') as f:
+                    loaded_artifacts[file] = pickle.load(f)
         else:
-            # If running on Streamlit Cloud, fetch it automatically from GitHub Release
+            # Cloud environment setup download
             file_url = BASE_URL + file
             with urllib.request.urlopen(file_url, context=ssl_context) as response:
-                loaded_dfs[file] = pd.read_pickle(response)
+                if file.endswith('.pkl') and file not in ['scaler.pkl', 'kmeans_model.pkl']:
+                    loaded_artifacts[file] = pd.read_pickle(response)
+                else:
+                    loaded_artifacts[file] = pickle.loads(response.read())
 
-    # Extract our dataframes safely
-    rfm_data = loaded_dfs['rfm_data.pkl']
-    similarity_matrix = loaded_dfs['item_similarity.pkl']
-    sales_data = loaded_dfs['cleaned_sales_data.pkl']
-    time_data = loaded_dfs['monthly_sales_data.pkl']
-    price_data = loaded_dfs['product_prices_data.pkl']
-    
-    # Load model binaries safely from your local environment setup
-    with open('scaler.pkl', 'rb') as f:
-        scaler = pickle.load(f)
-    with open('kmeans_model.pkl', 'rb') as f:
-        model = pickle.load(f)
+    # Safely unpacking them matches your main code structure
+    rfm_data = loaded_artifacts['rfm_data.pkl']
+    similarity_matrix = loaded_artifacts['item_similarity.pkl']
+    sales_data = loaded_artifacts['cleaned_sales_data.pkl']
+    time_data = loaded_artifacts['monthly_sales_data.pkl']
+    price_data = loaded_artifacts['product_prices_data.pkl']
+    scaler = loaded_artifacts['scaler.pkl']
+    model = loaded_artifacts['kmeans_model.pkl']
         
     return rfm_data, similarity_matrix, sales_data, time_data, price_data, scaler, model
 
