@@ -3,32 +3,62 @@ import pandas as pd
 import numpy as np
 import pickle
 
-# Page configurations
+# Set page configurations
 st.set_page_config(page_title="Shopper Spectrum AI", page_icon="🛒", layout="wide")
 
 st.title("🛒 Shopper Spectrum: Customer Insights & Recommendation Engine")
 st.markdown("---")
 
-# --- LOAD BACKEND DATA ---
+import os
+import urllib.request
+import ssl
+
+# --- CONFIGURATIONS FOR DEPLOYMENT ---
+GITHUB_USERNAME = "adityaa008001-code"  # Cleaned up the space to a hyphen
+REPO_NAME = "shopper-spectrum-analytics"
+RELEASE_TAG = "v1.0"
+BASE_URL = f"https://github.com/{GITHUB_USERNAME}/{REPO_NAME}/releases/download/{RELEASE_TAG}/"
+
 @st.cache_data
 def load_data():
-    rfm_data = pd.read_pickle('rfm_data.pkl')
-    similarity_matrix = pd.read_pickle('item_similarity.pkl')
-    sales_data = pd.read_pickle('cleaned_sales_data.pkl')
-    time_data = pd.read_pickle('monthly_sales_data.pkl')
-    # Load the new pricing matrix file
-    price_data = pd.read_pickle('product_prices_data.pkl')
+    files = ['rfm_data.pkl', 'item_similarity.pkl', 'cleaned_sales_data.pkl', 
+             'monthly_sales_data.pkl', 'product_prices_data.pkl']
     
+    loaded_dfs = {}
+    
+    # Context setup to bypass annoying SSL security blocks on some local machines
+    ssl_context = ssl._create_unverified_context()
+    
+    for file in files:
+        if os.path.exists(file):
+            # If running locally on your PC, read file instantly from folder
+            loaded_dfs[file] = pd.read_pickle(file)
+        else:
+            # If running on Streamlit Cloud, fetch it automatically from GitHub Release
+            file_url = BASE_URL + file
+            with urllib.request.urlopen(file_url, context=ssl_context) as response:
+                loaded_dfs[file] = pd.read_pickle(response)
+
+    # Extract our dataframes safely
+    rfm_data = loaded_dfs['rfm_data.pkl']
+    similarity_matrix = loaded_dfs['item_similarity.pkl']
+    sales_data = loaded_dfs['cleaned_sales_data.pkl']
+    time_data = loaded_dfs['monthly_sales_data.pkl']
+    price_data = loaded_dfs['product_prices_data.pkl']
+    
+    # Load model binaries safely from your local environment setup
     with open('scaler.pkl', 'rb') as f:
         scaler = pickle.load(f)
     with open('kmeans_model.pkl', 'rb') as f:
         model = pickle.load(f)
+        
     return rfm_data, similarity_matrix, sales_data, time_data, price_data, scaler, model
 
 try:
     rfm, item_sim, sales_df, time_df, price_df, scaler, kmeans = load_data()
 except Exception as e:
-    st.error("Model files not found. Make sure you run your notebook script to save files first!")
+    st.error(f"Error loading application data pipeline artifacts: {e}")
+
 
 # Create layout layout tabs
 tab1, tab2, tab3, tab4 = st.tabs([
